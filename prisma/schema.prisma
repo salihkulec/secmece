@@ -1,0 +1,442 @@
+// Seçmece veri modeli
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  avatarId     String?  @unique
+  avatar       Image?   @relation(fields: [avatarId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  // Profil
+  handle          String?   @unique // profil adresi: /u/<handle>
+  handleChangedAt DateTime?
+  bio             String    @default("")
+  socials         Json? // { youtube, instagram, x, tiktok, twitch, discord, email }
+  isPublic        Boolean   @default(true)
+  spoilerBlur     Boolean   @default(false) // sıralamaları dokunana kadar bulanık göster
+  // Seviye
+  xp              Int       @default(0)
+  lastCheckIn     DateTime?
+  // Yetki: admin her içeriği düzenleyip silebilir (npm run admin -- <kullanıcı adı>)
+  isAdmin         Boolean   @default(false)
+  bannedAt        DateTime? // doluysa hesap askıda: giriş yapamaz
+  banReason       String    @default("")
+
+  sessions    Session[]
+  tournaments Tournament[]
+  plays       Play[]
+  comments    Comment[]
+  bookmarks   Bookmark[]
+  likes       Like[]
+  quizzes     Quiz[]
+  quizPlays   QuizPlay[]
+  tierLists   TierTemplate[]
+  tierRanks   TierRanking[]
+  notifications Notification[] @relation("NotifyTo")
+  notified      Notification[] @relation("NotifyFrom")
+  xpLogs        XpLog[]
+  quizLikes     QuizLike[]
+  tierLikes     TierLike[]
+  partiesHosted PartyRoom[]
+  reports       Report[]
+}
+
+model Session {
+  id        String   @id // token'ın SHA-256 özeti
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Tournament {
+  id          String   @id @default(cuid())
+  title       String
+  description String   @default("")
+  category    String
+  authorId    String? // hazır turnuvalarda boş
+  author      User?    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  playCount   Int      @default(0)
+  coverId     String?  @unique
+  cover       Image?   @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  items     Item[]
+  plays     Play[]
+  comments  Comment[]
+  bookmarks Bookmark[]
+  likes     Like[]
+
+  @@index([category])
+  @@index([playCount])
+  @@index([createdAt])
+}
+
+model Item {
+  id            String     @id @default(cuid())
+  tournamentId  String
+  tournament    Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  name          String
+  color         String? // resimsiz renk seçenekleri için (#rrggbb)
+  imageId       String?    @unique
+  image         Image?     @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  sort          Int        @default(0)
+  // İstatistikler: tüm oyunculardan toplanır
+  wins          Int        @default(0)
+  matches       Int        @default(0)
+  championships Int        @default(0)
+
+  @@index([tournamentId])
+}
+
+model Image {
+  id        String   @id @default(cuid())
+  mime      String
+  data      Bytes
+  credit    Json? // otomatik bulunan resimler için atıf: { author, license, licenseUrl, source }
+  createdAt DateTime @default(now())
+  item       Item?
+  user       User?
+  tournament Tournament?
+  quizCover  Quiz?
+  question   Question?
+  quizResult QuizResult?
+  tierCover  TierTemplate?
+  tierItem   TierItem?
+}
+
+model Play {
+  id           String     @id @default(cuid())
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  userId       String?
+  user         User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  size         Int
+  order        String[] // şampiyon ilk, sonra elenme sırasının tersi (item id'leri)
+  createdAt    DateTime   @default(now())
+
+  @@index([tournamentId, createdAt])
+}
+
+model Comment {
+  id             String        @id @default(cuid())
+  tournamentId   String?
+  tournament     Tournament?   @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  tierTemplateId String?
+  tierTemplate   TierTemplate? @relation(fields: [tierTemplateId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body           String
+  createdAt      DateTime      @default(now())
+
+  @@index([tournamentId, createdAt])
+  @@index([tierTemplateId, createdAt])
+}
+
+model Bookmark {
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@id([userId, tournamentId])
+}
+
+model Like {
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@id([userId, tournamentId])
+  @@index([tournamentId])
+}
+
+// ---------- Testler ----------
+
+enum QuizType {
+  PERSONALITY // kişilik testi: her cevap bir sonuca puan verir
+  TRIVIA // bilgi testi: doğru cevaplar sayılır
+}
+
+model Quiz {
+  id          String   @id @default(cuid())
+  type        QuizType
+  title       String
+  description String   @default("")
+  category    String
+  coverId     String?  @unique
+  cover       Image?   @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  authorId    String?
+  author      User?    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  playCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  questions Question[]
+  results   QuizResult[]
+  likes     QuizLike[]
+  plays     QuizPlay[]
+
+  parties     PartyRoom[]
+
+  @@index([category])
+  @@index([playCount])
+}
+
+model Question {
+  id      String   @id @default(cuid())
+  quizId  String
+  quiz    Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  text    String
+  imageId String?  @unique
+  image   Image?   @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  sort    Int
+  answers Answer[]
+
+  @@index([quizId])
+}
+
+model Answer {
+  id         String      @id @default(cuid())
+  questionId String
+  question   Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text       String
+  sort       Int
+  correct    Boolean     @default(false) // bilgi testi
+  resultId   String? // kişilik testi: bu cevabın puan verdiği sonuç
+  result     QuizResult? @relation(fields: [resultId], references: [id], onDelete: SetNull)
+
+  @@index([questionId])
+}
+
+model QuizResult {
+  id          String   @id @default(cuid())
+  quizId      String
+  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  title       String
+  description String   @default("")
+  imageId     String?  @unique
+  image       Image?   @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  minScore    Int      @default(0) // bilgi testi: bu sonuç için gereken en az doğru sayısı
+  sort        Int
+  count       Int      @default(0) // kaç kişi bu sonucu aldı
+
+  answers Answer[]
+  plays   QuizPlay[]
+
+  @@index([quizId])
+}
+
+model QuizPlay {
+  id        String     @id @default(cuid())
+  quizId    String
+  quiz      Quiz       @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  resultId  String
+  result    QuizResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  score     Int? // bilgi testinde doğru sayısı
+  createdAt DateTime   @default(now())
+
+  @@index([quizId, createdAt])
+}
+
+// ---------- Tier listler ----------
+
+model TierTemplate {
+  id           String   @id @default(cuid())
+  title        String
+  description  String   @default("")
+  category     String
+  coverId      String?  @unique
+  cover        Image?   @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  authorId     String?
+  author       User?    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  tiers        Json // varsayılan satırlar: [{ label, color }]
+  rankingCount Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  items    TierItem[]
+  rankings TierRanking[]
+  comments Comment[]
+  likes    TierLike[]
+
+  @@index([category])
+  @@index([rankingCount])
+}
+
+model TierItem {
+  id         String       @id @default(cuid())
+  templateId String
+  template   TierTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  name       String
+  color      String?
+  imageId    String?      @unique
+  image      Image?       @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  sort       Int          @default(0)
+
+  @@index([templateId])
+}
+
+model TierRanking {
+  id         String       @id @default(cuid())
+  templateId String
+  template   TierTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      String       @default("")
+  background String       @default("#1a1a1a")
+  tiers      Json // [{ label, color, items: [itemId] }] (üstten alta)
+  createdAt  DateTime     @default(now())
+
+  @@index([templateId, createdAt])
+  @@index([userId])
+}
+
+// Yüksek mi Alçak mı oyun türleri (admin panelinden yönetilir)
+model HLGame {
+  id        String   @id @default(cuid())
+  slug      String   @unique // adres: /yuksek-alcak?tur=<slug>
+  label     String
+  emoji     String   @default("")
+  question  String
+  unit      String   @default("")
+  sub       String   @default("")
+  decimals  Int      @default(0)
+  more      String   @default("Daha fazla")
+  less      String   @default("Daha az")
+  winText   String   @default("Hepsini bildin!")
+  source    String   @default("")
+  items     Json // [[ad, değer], ...]
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Bildirimler: yorum, beğeni, tier list, oynanma eşikleri, seviye atlama
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String // bildirimi alan
+  user      User     @relation("NotifyTo", fields: [userId], references: [id], onDelete: Cascade)
+  actorId   String? // bildirime sebep olan (yoksa sistem)
+  actor     User?    @relation("NotifyFrom", fields: [actorId], references: [id], onDelete: SetNull)
+  type      String // comment | like | tierlist | milestone | level
+  text      String
+  link      String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// Parti: arkadaşlarla aynı bilgi testini aynı anda oynama (sayfa 1-2 saniyede bir durumu sorar)
+model PartyRoom {
+  id         String         @id @default(cuid())
+  code       String         @unique // katılma kodu, ör. K7P2Q
+  hostId     String
+  host       User           @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  quizId     String
+  quiz       Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  state      String         @default("lobby") // lobby | question | reveal | end
+  qIndex     Int            @default(-1)
+  qStartedAt DateTime?
+  timeLimit  Int            @default(20) // soru başına saniye
+  createdAt  DateTime       @default(now())
+  players    PartyPlayer[]
+  answers    PartyAnswer[]
+}
+
+model PartyPlayer {
+  id       String        @id @default(cuid())
+  roomId   String
+  room     PartyRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId   String? // giriş yapmışsa
+  name     String
+  token    String        @unique // oyuncunun tarayıcısında saklanan gizli anahtar
+  score    Int           @default(0)
+  isHost   Boolean       @default(false)
+  lastSeen DateTime      @default(now())
+  joinedAt DateTime      @default(now())
+  answers  PartyAnswer[]
+
+  @@unique([roomId, name])
+}
+
+model PartyAnswer {
+  id        String      @id @default(cuid())
+  roomId    String
+  room      PartyRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  playerId  String
+  player    PartyPlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  qIndex    Int
+  answerId  String
+  correct   Boolean
+  points    Int
+  createdAt DateTime    @default(now())
+
+  @@unique([playerId, qIndex])
+}
+
+// Şikayetler: kullanıcılar içerik ya da kişi bildirir, admin panelinden incelenir
+model Report {
+  id         String   @id @default(cuid())
+  reporterId String?
+  reporter   User?    @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+  targetType String // tournament | quiz | tierlist | comment | user
+  targetId   String
+  reason     String
+  note       String   @default("")
+  status     String   @default("open") // open | resolved | dismissed
+  createdAt  DateTime @default(now())
+
+  @@index([status, createdAt])
+}
+
+// XP geçmişi: haftalık liderlik tablosu için her XP kazanımı zaman damgasıyla tutulur
+model XpLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    Int
+  reason    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+model QuizLike {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quizId    String
+  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, quizId])
+  @@index([quizId])
+}
+
+model TierLike {
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateId String
+  template   TierTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  createdAt  DateTime     @default(now())
+
+  @@id([userId, templateId])
+  @@index([templateId])
+}
