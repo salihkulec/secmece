@@ -12,15 +12,16 @@ async function ownTournament(id: string) {
   const t = await prisma.tournament.findUnique({ where: { id }, select: { authorId: true, coverId: true } });
   if (!t) throw new ApiError(404, "Turnuva bulunamadı");
   if (!canManage(user, t.authorId)) throw new ApiError(403, "Bu turnuvayı yalnızca oluşturan kişi değiştirebilir");
-  return t;
+  return { ...t, user };
 }
 
 // Düzenleme: başlık, açıklama, kategori ve seçenekler (ad, resim, ekleme, silme, sıra)
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const { id } = await params;
   const own = await ownTournament(id);
+  const { user } = own;
   const data = await body(req, tournamentSchema);
-  const cover = data.cover ? decodeImage(data.cover, "Kapak") : null;
+  const cover = data.cover ? decodeImage(data.cover, "Kapak", user) : null;
   const replaceCover = cover !== null || data.cover === null;
 
   const current = await prisma.item.findMany({ where: { tournamentId: id }, select: { id: true, imageId: true } });
@@ -33,7 +34,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
 
   // Resimleri işlem başlamadan doğrula (hatalı resimde hiçbir şey değişmesin)
   const decoded = data.items.map((it) =>
-    it.image ? { ...decodeImage(it.image, `"${it.name}"`), ...(it.credit ? { credit: it.credit } : {}) } : null,
+    it.image ? { ...decodeImage(it.image, `"${it.name}"`, user), ...(it.credit ? { credit: it.credit } : {}) } : null,
   );
 
   await prisma.$transaction(
@@ -68,7 +69,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
       }
       if (orphanImages.length) await tx.image.deleteMany({ where: { id: { in: orphanImages } } });
     },
-    { timeout: 30_000 },
+    { timeout: 120_000 },
   );
 
   return NextResponse.json({ id });

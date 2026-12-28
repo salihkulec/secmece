@@ -9,7 +9,7 @@ import { avatarSchema } from "@/lib/schemas";
 export const POST = route(async (req) => {
   const user = await requireUser();
   const { image } = await body(req, avatarSchema);
-  const img = image ? decodeImage(image, "Profil fotoğrafı") : null;
+  const img = image ? decodeImage(image, "Profil fotoğrafı", user) : null;
 
   const avatarId = await prisma.$transaction(async (tx) => {
     const created = img ? await tx.image.create({ data: img, select: { id: true } }) : null;

@@ -7,7 +7,7 @@ Next.js 15 (App Router) + TypeScript + Prisma + PostgreSQL.
 ## Özellikler
 
 - **Keşfet:** kategori filtresi, arama, popüler / en yeni sıralaması, sayfalama, rastgele turnuva
-- **Oyna:** 4–128 seçenekli eleme, tur tabelası, ilerleme çubuğu, geri al, klavye (← / →)
+- **Oyna:** 4 ve üzeri seçenekli (üst sınırsız) eleme, tur tabelası, ilerleme çubuğu, geri al, klavye (← / →)
 - **Sonuç:** şampiyon ekranı, bu oyundaki sıralama, sonucu kopyalama
 - **Turnuva sayfası:** kategori, oynanma sayısı, oluşturan kişi, Oyna / Kaydet / Paylaş / CSV indir, benzer turnuvalar
   - **Sıralama sekmesi:** şampiyonluk ve kazanma oranı çubukları, seçenek arama, sayfa başına 10/20/50, sayfalama ve sayfaya git
@@ -49,6 +49,8 @@ npm run dev                   # http://localhost:3000
 npx prisma db push
 ```
 
+**Hazır testleri büyütmek** (16-17 soru, 10 sonuç; eski sorular ve istatistikler kalır): `npm run testler`
+
 **Hazır turnuvaları bir hesaba devretmek** (sahibi düzenleyip resim ekleyebilsin diye):
 
 ```powershell
@@ -74,7 +76,7 @@ src/lib/bracket.ts       turnuva kuralları (tur adları, maç istatistiği hesa
 src/lib/queries.ts       turnuva listeleme sorgusu
 src/app/api/
   auth/{register,login,logout}
-  tournaments            POST: turnuva oluştur (resimler base64 JPEG/PNG/WebP, en fazla 400 KB)
+  tournaments            POST: turnuva oluştur (resimler base64 JPEG/PNG/WebP/GIF, en fazla 400 KB; hareketliler 10 MB)
   tournaments/[id]       PATCH: düzenle, DELETE: sil (yalnızca sahibi)
   tournaments/[id]/results   POST: bir oynamanın sonucu
   tournaments/[id]/comments  POST: yorum yaz

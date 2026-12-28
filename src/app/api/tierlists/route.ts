@@ -13,9 +13,9 @@ export const POST = route(async (req) => {
   const data = await body(req, tierTemplateSchema);
 
   const decoded = data.items.map((it) =>
-    it.image ? { ...decodeImage(it.image, `"${it.name}"`), ...(it.credit ? { credit: it.credit } : {}) } : null,
+    it.image ? { ...decodeImage(it.image, `"${it.name}"`, user), ...(it.credit ? { credit: it.credit } : {}) } : null,
   );
-  const cover = data.cover ? decodeImage(data.cover, "Kapak") : null;
+  const cover = data.cover ? decodeImage(data.cover, "Kapak", user) : null;
 
   const t = await prisma.$transaction(
     async (tx) => {
@@ -36,7 +36,7 @@ export const POST = route(async (req) => {
       }
       return tpl;
     },
-    { timeout: 60_000 },
+    { timeout: 120_000 },
   );
 
   await grantXp(user.id, XP.createGame);

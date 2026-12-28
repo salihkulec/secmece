@@ -11,7 +11,7 @@ type CAnswer = { id: string; questionId: string; correct: boolean; resultId: str
 
 /**
  * Kişilik testi: seçilen cevapların puan verdiği sonuçlar sayılır, en çok puanı alan kazanır
- * (eşitlikte listede önce gelen). Bilgi testi: doğru sayısı = puan; puanı karşılayan
+ * (eşitlikte, eşit olanlardan en son seçilen). Bilgi testi: doğru sayısı = puan; puanı karşılayan
  * en yüksek eşikli sonuç seçilir.
  */
 export function computeResult(type: "PERSONALITY" | "TRIVIA", results: CResult[], chosen: CAnswer[]) {
@@ -23,16 +23,10 @@ export function computeResult(type: "PERSONALITY" | "TRIVIA", results: CResult[]
   }
   const tally = new Map<string, number>();
   for (const a of chosen) if (a.resultId) tally.set(a.resultId, (tally.get(a.resultId) ?? 0) + 1);
-  let best = sorted[0];
-  let bestN = -1;
-  for (const r of sorted) {
-    const n = tally.get(r.id) ?? 0;
-    if (n > bestN) {
-      best = r;
-      bestN = n;
-    }
-  }
-  return { resultId: best.id, score: null as number | null };
+  const top = Math.max(0, ...tally.values());
+  // Listede önce gelen kazansaydı çok sonuçlu testlerde baştaki sonuçlar haksız yere öne geçerdi
+  const best = [...chosen].reverse().find((a) => a.resultId && tally.get(a.resultId) === top)?.resultId;
+  return { resultId: best ?? sorted[0].id, score: null as number | null };
 }
 
 // ---------- Oluşturma isteği ----------

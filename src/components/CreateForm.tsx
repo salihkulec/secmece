@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { MAX_ITEMS as T_MAX, MIN_ITEMS as T_MIN } from "@/lib/bracket";
+import { MIN_ITEMS as T_MIN } from "@/lib/bracket";
 import { DEFAULT_TIERS, TIER_COLORS, inkOn, type TierRow } from "@/lib/tier";
-import { api, shrinkImage, toast } from "@/lib/client";
+import { api, prepareImage, shrinkImage, toast } from "@/lib/client";
 import { Face } from "./Face";
 import { creditText, type Credit } from "@/lib/credit";
 
@@ -36,9 +36,13 @@ export type EditInitial = {
 
 /** Formun iki kullanımı: turnuva ve tier list şablonu */
 const KINDS = {
-  tournament: { api: "/api/tournaments", page: "/t", noun: "turnuva", Noun: "Turnuva", min: T_MIN, max: T_MAX },
-  tierlist: { api: "/api/tierlists", page: "/tierlist", noun: "tier list", Noun: "Tier list", min: 2, max: 500 },
+  tournament: { api: "/api/tournaments", page: "/t", noun: "turnuva", Noun: "Turnuva", min: T_MIN },
+  tierlist: { api: "/api/tierlists", page: "/tierlist", noun: "tier list", Noun: "Tier list", min: 2 },
 } as const;
+
+/** Tek kayıtta gönderilebilecek yeni resim verisi. Tarayıcı ve sunucu tek seferde bundan çok fazlasını işleyemez;
+ *  kalan resimler düzenleme sayfasından eklenebilir (kayıtlı resimler yeniden gönderilmez). */
+const MAX_SAVE_CHARS = 300_000_000;
 
 let seq = 0;
 
@@ -53,7 +57,6 @@ export function CreateForm({
 }) {
   const K = KINDS[kind];
   const MIN_ITEMS = K.min;
-  const MAX_ITEMS = K.max;
   const isTier = kind === "tierlist";
   const [tiers, setTiers] = useState<TierRow[]>(initial?.tiers ?? DEFAULT_TIERS);
   const router = useRouter();
@@ -72,19 +75,32 @@ export function CreateForm({
 
   const addFiles = async (files: FileList | null) => {
     if (!files) return;
-    const fs = [...files].filter((f) => f.type.startsWith("image/")).slice(0, MAX_ITEMS - items.length);
-    const out: Draft[] = [];
+    const fs = [...files].filter((f) => f.type.startsWith("image/"));
+    let out: Draft[] = [];
+    let added = 0;
+    let big = 0;
+    // çok sayıda resimde ekran boş kalmasın diye parça parça ekle
+    const flush = () => {
+      const batch = out;
+      out = [];
+      added += batch.length;
+      setItems((p) => [...p, ...batch]);
+    };
     for (const f of fs) {
-      const image = await shrinkImage(f);
-      if (image) out.push({ key: ++seq, name: f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 40), image });
+      const image = await prepareImage(f);
+      if (image === "too-big") big++;
+      else if (image) out.push({ key: ++seq, name: f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 40), image });
+      if (out.length >= 25) flush();
     }
-    setItems((p) => [...p, ...out]);
-    if (out.length) toast(`${out.length} resim eklendi`);
+    flush();
+    const skipped = big ? `${big} hareketli resim 10 MB sınırını aştığı için eklenmedi` : "";
+    if (added || big) toast([added ? `${added} resim eklendi` : "", skipped].filter(Boolean).join(". "));
   };
 
   const setImage = async (key: number, file: File | undefined) => {
     if (!file) return;
-    const image = await shrinkImage(file);
+    const image = await prepareImage(file);
+    if (image === "too-big") return toast("Hareketli resim en fazla 10 MB olabilir");
     if (!image) return toast("Resim okunamadı");
     setItems((p) => p.map((x) => (x.key === key ? { ...x, image, dropImage: false, credit: null, notFound: false } : x)));
   };
@@ -139,7 +155,7 @@ export function CreateForm({
 
   const addText = () => {
     const v = text.trim();
-    if (!v || items.length >= MAX_ITEMS) return;
+    if (!v) return;
     setItems((p) => [...p, { key: ++seq, name: v.slice(0, 40) }]);
     setText("");
   };
@@ -158,6 +174,9 @@ export function CreateForm({
     if (title.trim().length < 3) return setErr("Başlık en az 3 karakter olmalı.");
     if (items.length < MIN_ITEMS) return setErr(`En az ${MIN_ITEMS} seçenek gerekli.`);
     if (items.some((x) => !x.name.trim())) return setErr("Her seçeneğin bir adı olmalı.");
+    const chars = items.reduce((n, x) => n + (x.image?.length ?? 0), cover?.length ?? 0);
+    if (chars > MAX_SAVE_CHARS)
+      return setErr("Yeni resimlerin toplamı tek seferde kaydetmek için çok büyük (yaklaşık 220 MB). Bir kısmını çıkarıp kaydet, kalanını düzenleme sayfasından ekle.");
     setBusy(true);
     const payload = {
       title,
@@ -191,7 +210,7 @@ export function CreateForm({
     <div className="form">
       <h1>{editing ? `${K.Noun} düzenle` : `${K.Noun} oluştur`}</h1>
       <p className="muted" style={{ margin: 0 }}>
-        En az {MIN_ITEMS}, en fazla {MAX_ITEMS} seçenek. Yayınladığın {K.noun} herkese açık olur; yalnızca hakkına sahip olduğun resimleri yükle.
+        En az {MIN_ITEMS} seçenek; üst sınır yok. Yayınladığın {K.noun} herkese açık olur; yalnızca hakkına sahip olduğun resimleri yükle.
       </p>
       <div className="fg">
         <label>

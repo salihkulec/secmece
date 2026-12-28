@@ -13,9 +13,9 @@ export const POST = route(async (req) => {
   const q = await body(req, quizSchema);
 
   // Resimleri önce doğrula: hatalı resimde hiçbir şey yazılmasın
-  const cover = q.cover ? decodeImage(q.cover, "Kapak") : null;
-  const resultImgs = q.results.map((r) => (r.image ? decodeImage(r.image, `"${r.title}" sonucu`) : null));
-  const questionImgs = q.questions.map((qu, i) => (qu.image ? decodeImage(qu.image, `${i + 1}. soru`) : null));
+  const cover = q.cover ? decodeImage(q.cover, "Kapak", user) : null;
+  const resultImgs = q.results.map((r) => (r.image ? decodeImage(r.image, `"${r.title}" sonucu`, user) : null));
+  const questionImgs = q.questions.map((qu, i) => (qu.image ? decodeImage(qu.image, `${i + 1}. soru`, user) : null));
 
   const id = await prisma.$transaction(
     async (tx) => {

@@ -1,4 +1,5 @@
 // Tarayıcı tarafı yardımcıları
+import { MAX_ANIMATED_BYTES, animatedMime } from "./animated";
 
 export async function api<T>(url: string, data?: unknown, method?: string): Promise<T> {
   const m = method ?? (data === undefined ? "GET" : "POST");
@@ -23,6 +24,20 @@ export function shuffle<T>(a: T[]): T[] {
     [b[i], b[j]] = [b[j], b[i]];
   }
   return b;
+}
+
+/** Seçenek resmini hazırlar: hareketli GIF/WebP/APNG olduğu gibi kalır (canvas tek kareye indirir),
+ *  diğerleri küçültülür. Hareketli dosya sınırı aşarsa "too-big" döner. */
+export async function prepareImage(file: File): Promise<string | "too-big" | null> {
+  const mime = animatedMime(new Uint8Array(await file.arrayBuffer()));
+  if (!mime) return shrinkImage(file);
+  if (file.size > MAX_ANIMATED_BYTES) return "too-big";
+  return new Promise((resolve) => {
+    const r = new FileReader();
+    r.onerror = () => resolve(null);
+    r.onload = () => resolve(r.result as string);
+    r.readAsDataURL(new Blob([file], { type: mime }));
+  });
 }
 
 /** Resmi tarayıcıda küçültür ve JPEG data URL döner (sunucuya daha az veri gider).

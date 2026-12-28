@@ -78,6 +78,7 @@ model Tournament {
   comments  Comment[]
   bookmarks Bookmark[]
   likes     Like[]
+  duels     DailyDuel[]
 
   @@index([category])
   @@index([playCount])
@@ -107,6 +108,9 @@ model Image {
   data      Bytes
   credit    Json? // otomatik bulunan resimler için atıf: { author, license, licenseUrl, source }
   createdAt DateTime @default(now())
+  // onay: approved = herkese görünür, pending = admin onayı bekliyor, rejected = reddedildi
+  status     String   @default("approved")
+  uploaderId String?
   item       Item?
   user       User?
   tournament Tournament?
@@ -115,6 +119,8 @@ model Image {
   quizResult QuizResult?
   tierCover  TierTemplate?
   tierItem   TierItem?
+
+  @@index([status, createdAt])
 }
 
 model Play {
@@ -439,4 +445,46 @@ model TierLike {
 
   @@id([userId, templateId])
   @@index([templateId])
+}
+
+// ---------- Günün Kapışması ----------
+
+// Her gün için otomatik seçilen tek eşleşme (gün: İstanbul saatine göre gün numarası)
+model DailyDuel {
+  day          Int        @id
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  aName        String
+  aImageId     String?
+  bName        String
+  bImageId     String?
+  votes        DuelVote[]
+}
+
+model DuelVote {
+  day       Int
+  duel      DailyDuel @relation(fields: [day], references: [day], onDelete: Cascade)
+  voter     String // üye: u:<id>, misafir: g:<çerezdeki rastgele kimlik>
+  side      Int // 0 = sol, 1 = sağ
+  createdAt DateTime  @default(now())
+
+  @@id([day, voter])
+}
+
+// ---------- Ziyaretçi istatistiği (IP ya da kişisel bilgi saklanmaz) ----------
+
+model DailyPath {
+  day   String // YYYY-AA-GG
+  path  String
+  views Int    @default(0)
+
+  @@id([day, path])
+}
+
+model DailyVisitor {
+  day      String
+  hash     String // her gün değişen, geri çözülemeyen özet; farklı günler birbirine bağlanamaz
+  lastSeen DateTime @default(now())
+
+  @@id([day, hash])
 }

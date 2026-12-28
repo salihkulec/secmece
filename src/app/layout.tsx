@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { Manrope, Unbounded } from "next/font/google";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ensureHandle } from "@/lib/profile";
+import { SITE_URL } from "@/lib/site";
 import { istanbulDay } from "@/lib/level";
 import { Header } from "@/components/Header";
+import { SiteFooter } from "@/components/SiteFooter";
+import { HitBeacon } from "@/components/HitBeacon";
 import { Toast } from "@/components/Toast";
 import "./globals.css";
 
@@ -14,8 +16,11 @@ const display = Unbounded({ subsets: ["latin", "latin-ext"], weight: ["600", "80
 const bodyFont = Manrope({ subsets: ["latin", "latin-ext"], weight: ["400", "600", "800"], variable: "--font-body" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: { default: "Seçmece", template: "%s · Seçmece" },
   description: "İkiden birini seç, şampiyonu sen belirle. Eleme turnuvaları ve testler oyna, kendi oyununu oluştur.",
+  openGraph: { siteName: "Seçmece", locale: "tr_TR", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const dynamic = "force-dynamic";
@@ -40,8 +45,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <Header user={menuUser} theme={theme} />
         <main>{children}</main>
-        <footer className="foot wrap"><Link href="/liderlik">Liderlik tablosu</Link> · Seçmece · İkiden birini seç, şampiyonu sen belirle.</footer>
+        <SiteFooter />
         <Toast />
+        <HitBeacon />
       </body>
     </html>
   );

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { CATEGORIES, MAX_ITEMS, MIN_ITEMS } from "./bracket";
+import { MAX_ANIMATED_BYTES } from "./animated";
+import { CATEGORIES, MIN_ITEMS } from "./bracket";
 
 const httpsUrl = z.string().url().max(500).refine((u) => u.startsWith("https://"), "Bağlantı https olmalı");
 
@@ -25,13 +26,13 @@ export const tournamentSchema = z.object({
         id: z.string().optional(), // düzenlemede var olan seçenek
         name: z.string().trim().min(1, "Her seçeneğin bir adı olmalı").max(40),
         // yeni resim (data URL), null = resmi kaldır, yok = olduğu gibi bırak
-        image: z.string().max(700_000).nullable().optional(),
+        // hareketli resimler büyük olabilir; hareketsizlerin 400 KB sınırını decodeImage denetler
+        image: z.string().max(Math.ceil(MAX_ANIMATED_BYTES / 3) * 4 + 100, "Resim çok büyük").nullable().optional(),
         // otomatik bulunan resmin atıfı (yalnızca yeni resimle birlikte gönderilir)
         credit: creditSchema.optional(),
       }),
     )
-    .min(MIN_ITEMS, `En az ${MIN_ITEMS} seçenek gerekli`)
-    .max(MAX_ITEMS, `En fazla ${MAX_ITEMS} seçenek eklenebilir`),
+    .min(MIN_ITEMS, `En az ${MIN_ITEMS} seçenek gerekli`),
 });
 
 // Tier list şablonu: turnuvayla aynı alanlar + varsayılan satırlar
@@ -42,8 +43,8 @@ export const tierTemplateSchema = tournamentSchema.extend({
   title: z.string().trim().min(3, "Başlık en az 3 karakter olmalı").max(90),
   description: z.string().trim().max(300).default(""),
   tiers: z.array(tierRow).min(1, "En az 1 satır gerekli").max(12, "En fazla 12 satır olabilir"),
-  // turnuvadaki 4-128 sınırı yerine 2-500 (yeni dizi; eski kontroller taşınmaz)
-  items: z.array(tournamentSchema.shape.items.element).min(2, "En az 2 resim ya da seçenek gerekli").max(500, "En fazla 500 seçenek eklenebilir"),
+  // turnuvadaki en az 4 sınırı yerine en az 2 (yeni dizi; eski kontroller taşınmaz)
+  items: z.array(tournamentSchema.shape.items.element).min(2, "En az 2 resim ya da seçenek gerekli"),
 });
 
 // Kullanıcının kaydettiği tier list
@@ -51,7 +52,7 @@ export const tierRankingSchema = z.object({
   title: z.string().trim().max(90).default(""),
   background: hex.default("#1a1a1a"),
   tiers: z
-    .array(tierRow.extend({ items: z.array(z.string().min(1)).max(500) }))
+    .array(tierRow.extend({ items: z.array(z.string().min(1)) }))
     .min(1)
     .max(12),
 });

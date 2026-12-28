@@ -4,12 +4,15 @@ import { listTournaments, trendTournaments } from "@/lib/queries";
 import { listQuizzes } from "@/lib/quizQueries";
 import { listTierTemplates } from "@/lib/tierQueries";
 import { BracketArt } from "@/components/BracketArt";
+import { DailyDuel } from "@/components/DailyDuel";
 import { HomeGames } from "@/components/HomeGames";
 import { TournamentCard } from "@/components/TournamentCard";
 import { QuizCard } from "@/components/QuizCard";
 import { TierCard } from "@/components/TierCard";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { dailyDuel, duelNo } from "@/lib/duel";
+import { readVoter } from "@/lib/voter";
 import { dayNumber } from "@/lib/words";
 
 export const dynamic = "force-dynamic";
@@ -24,15 +27,22 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
   if (keep.toString()) redirect(`/turnuvalar?${keep.toString()}`);
 
   const user = await getUser();
-  const [trend, fresh, quizzes, tiers, counts] = await Promise.all([
+  const [trend, fresh, quizzes, tiers, counts, duel] = await Promise.all([
     trendTournaments(8, user?.id),
     listTournaments({ sort: "yeni", perPage: 4, viewerId: user?.id }),
     listQuizzes({ sort: "trend", perPage: 4, viewerId: user?.id }),
     listTierTemplates({ sort: "populer", perPage: 4, viewerId: user?.id }),
     Promise.all([prisma.tournament.count(), prisma.quiz.count(), prisma.tierTemplate.count(), prisma.play.count()]),
+    // kapışma hazırlanamazsa ana sayfa yine açılsın
+    readVoter()
+      .then(dailyDuel)
+      .catch((e) => {
+        console.error("Günün Kapışması yüklenemedi:", (e as Error).message);
+        return null;
+      }),
   ]);
   const freshCards = fresh.cards.filter((c) => !trend.some((t) => t.id === c.id));
-  const day = dayNumber() - 20799;
+  const day = duelNo(dayNumber());
 
   return (
     <>
@@ -67,9 +77,13 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
               </span>
             </div>
           </div>
-          <div className="bk">
-            <BracketArt />
-          </div>
+          {duel ? (
+            <DailyDuel initial={duel} />
+          ) : (
+            <div className="bk">
+              <BracketArt />
+            </div>
+          )}
         </div>
       </section>
 

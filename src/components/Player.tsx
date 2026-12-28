@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { placeName, roundName, sizesFor } from "@/lib/bracket";
+import { hueOf, placeName, roundName, sizesFor } from "@/lib/bracket";
 import { api, reducedMotion, shuffle, toast } from "@/lib/client";
 import { DEFAULT_TIERS } from "@/lib/tier";
 import { Face } from "./Face";
 import { TierBoard } from "./TierBoard";
 import { Avatar } from "./Avatar";
 import { levelInfo } from "@/lib/level";
+import { tasteTitle, type Taste } from "@/lib/taste";
 import { creditText, type Credit } from "@/lib/credit";
 
 type Item = { id: string; name: string; color: string | null; imageId: string | null; credit?: Credit | null };
@@ -66,7 +67,7 @@ export function Player({ t, items, initialMode = "bracket" }: { t: Info; items: 
     return s[s.length - 1] ?? 0;
   });
   const [game, setGame] = useState<{ mode: Mode; pool: Item[]; n: number } | null>(null);
-  const [result, setResult] = useState<{ order: Item[]; saved: "idle" | "ok" | "err" | "none"; note?: { title: string; value: (k: number, it: Item) => string } } | null>(null);
+  const [result, setResult] = useState<{ order: Item[]; saved: "idle" | "ok" | "err" | "none"; note?: { title: string; value: (k: number, it: Item) => string }; taste?: Taste | null } | null>(null);
 
   const pickMode = (m: Mode) => {
     setMode(m);
@@ -86,8 +87,8 @@ export function Player({ t, items, initialMode = "bracket" }: { t: Info; items: 
       setGame(null);
       setResult({ order, saved: "idle", note: { title: "Elendiği tur", value: (k) => placeName(k) } });
       try {
-        await api(`/api/tournaments/${t.id}/results`, { order: order.map((x) => x.id) });
-        setResult((r) => (r ? { ...r, saved: "ok" } : r));
+        const res = await api<{ taste: Taste | null }>(`/api/tournaments/${t.id}/results`, { order: order.map((x) => x.id) });
+        setResult((r) => (r ? { ...r, saved: "ok", taste: res.taste } : r));
       } catch (e) {
         setResult((r) => (r ? { ...r, saved: "err" } : r));
         toast((e as Error).message);
@@ -104,7 +105,7 @@ export function Player({ t, items, initialMode = "bracket" }: { t: Info; items: 
 
   if (result) {
     return (
-      <Result t={t} order={result.order} saved={result.saved} note={result.note} mode={game?.mode ?? mode} onAgain={start} onModes={toModes} />
+      <Result t={t} order={result.order} saved={result.saved} note={result.note} taste={result.taste} mode={game?.mode ?? mode} onAgain={start} onModes={toModes} />
     );
   }
 
@@ -311,16 +312,28 @@ function useKeys(on: (e: KeyboardEvent) => void, active = true) {
 function Duel({ a, b, pick, k, onPick, badgeA }: { a: Item; b: Item; pick: 0 | 1 | null; k: string | number; onPick: (w: 0 | 1) => void; badgeA?: string }) {
   return (
     <div className="duel">
-      {[a, b]
-        .map((it, w) => (
-          <button key={`${k}-${w}`} className={`pick${pick === w ? " win" : pick !== null ? " lose" : ""}`} onClick={() => onPick(w as 0 | 1)}>
-            <Face item={it} big />
+      {[a, b].map((it, w) => {
+        const src = it.imageId ? `/api/images/${it.imageId}` : null;
+        const side = w === 0 ? "red" : "blue";
+        const bg = it.color ?? `hsl(${hueOf(it.name)} 70% 45%)`;
+        return (
+          <button
+            key={`${k}-${w}`}
+            className={`pick ${side}${pick === w ? " win" : pick !== null ? " lose" : ""}`}
+            onClick={() => onPick(w as 0 | 1)}
+          >
+            <span className="sbg" aria-hidden="true" style={src ? { backgroundImage: `url(${src})` } : { background: bg }} />
+            <span className="sveil" aria-hidden="true" />
+            <span className="card">
+              <Face item={it} big />
+            </span>
             {w === 0 && badgeA && <span className="pbadge">{badgeA}</span>}
             {it.imageId && it.credit && <span className="pcredit">{creditText(it.credit)}</span>}
             <span className="nm">{it.name}</span>
           </button>
-        ))
-        .flatMap((el, i) => (i === 0 ? [el, <div key="vs" className="vs">VS</div>] : [el]))}
+        );
+      })}
+      <div className="vs" aria-hidden="true"><span>VS</span></div>
     </div>
   );
 }
@@ -378,7 +391,6 @@ function BracketGame({ t, pool, onDone, onExit }: { t: Info; pool: Item[]; onDon
         <i style={{ width: `${(g.done / g.total) * 100}%` }} />
       </div>
       <Duel a={g.round[g.k]} b={g.round[g.k + 1]} pick={pick} k={g.done} onPick={choose} />
-      <p className="hint muted">Tıkla ya da klavyede ← / → tuşlarını kullan.</p>
     </div>
   );
 }
@@ -567,6 +579,7 @@ function Result({
   onModes,
   mode,
   note,
+  taste,
 }: {
   t: Info;
   order: Item[];
@@ -574,10 +587,12 @@ function Result({
   onAgain: () => void;
   onModes: () => void;
   mode: Mode;
+  taste?: Taste | null;
   /** tablo üçüncü sütunu: başlık ve her sıra için değer */
   note?: { title: string; value: (k: number, it: Item) => string };
 }) {
   const champ = order[0];
+  const karne = taste ? tasteTitle(taste) : null;
   const [conf, setConf] = useState<{ l: number; c: string; d: number; r: number }[]>([]);
   useEffect(() => {
     if (reducedMotion()) return;
@@ -585,7 +600,7 @@ function Result({
     setConf(Array.from({ length: 60 }, () => ({ l: Math.random() * 100, c: cols[Math.floor(Math.random() * 5)], d: Math.random() * 0.8, r: Math.random() * 180 })));
   }, []);
   const copy = async () => {
-    const txt = `${t.title} (${MODES[mode].name}) — ${MODES[mode].winner.toLocaleLowerCase("tr")}: ${champ.name}\n` + order.slice(0, 8).map((x, k) => `${k + 1}. ${x.name}`).join("\n");
+    const txt = `${t.title} (${MODES[mode].name}) — ${MODES[mode].winner.toLocaleLowerCase("tr")}: ${champ.name}\n` + order.slice(0, 8).map((x, k) => `${k + 1}. ${x.name}`).join("\n") + (karne ? `\nZevk karnem: ${karne.emoji} ${karne.name}` : "");
     try {
       await navigator.clipboard.writeText(txt);
       toast("Sonuç panoya kopyalandı");
@@ -617,6 +632,16 @@ function Result({
                   ? "Genel sıralamaya yalnızca Turnuva Ağacı modu sayılır."
                   : "Kaydediliyor…"}
           </span>
+          {karne && (
+            <div className="taste">
+              <span aria-hidden="true">{karne.emoji}</span>
+              <div>
+                <small>ZEVK KARNEN</small>
+                <b>{karne.name}</b>
+                <span>{karne.text}</span>
+              </div>
+            </div>
+          )}
           <div className="acts">
             <button className="pri" onClick={onAgain}>
               Tekrar oyna

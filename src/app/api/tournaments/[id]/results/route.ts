@@ -11,7 +11,7 @@ import { notifyMilestone } from "@/lib/notify";
 type Ctx = { params: Promise<{ id: string }> };
 
 // Bir oynamanın sonucu: şampiyon ilk, sonra finalde kaybeden, sonra yarı finalistler... (elenme sırasının tersi)
-const schema = z.object({ order: z.array(z.string().min(1)).min(MIN_ITEMS).max(128) });
+const schema = z.object({ order: z.array(z.string().min(1)).min(MIN_ITEMS) });
 
 export const POST = route<Ctx>(async (req, { params }) => {
   const { id } = await params;
@@ -20,6 +20,8 @@ export const POST = route<Ctx>(async (req, { params }) => {
   if (!isPow2(size)) throw new ApiError(400, "Turnuva boyutu 2'nin kuvveti olmalı");
   if (new Set(order).size !== size) throw new ApiError(400, "Aynı seçenek birden fazla kez geçiyor");
 
+  const total = await prisma.item.count({ where: { tournamentId: id } });
+  if (size > total) throw new ApiError(400, "Sonuç turnuvadaki seçeneklerden uzun");
   const valid = await prisma.item.count({ where: { tournamentId: id, id: { in: order } } });
   if (valid !== size) throw new ApiError(400, "Sonuç bu turnuvaya ait olmayan seçenekler içeriyor");
 
@@ -40,8 +42,12 @@ export const POST = route<Ctx>(async (req, { params }) => {
     prisma.play.create({ data: { tournamentId: id, userId: user?.id ?? null, size, order } }),
   ]);
 
-  const t = await prisma.tournament.findUnique({ where: { id }, select: { playCount: true, title: true, authorId: true } });
+  const [t, champ] = await Promise.all([
+    prisma.tournament.findUnique({ where: { id }, select: { playCount: true, title: true, authorId: true } }),
+    prisma.item.findUnique({ where: { id: order[0] }, select: { championships: true } }),
+  ]);
   if (t) await notifyMilestone(t.authorId, t.playCount, `"${t.title}" turnuvan`, `/t/${id}`);
   if (user) await grantActivityXp(user.id, XP.playTournament);
-  return NextResponse.json({ ok: true, xp: user ? XP.playTournament : 0 });
+  const taste = t && champ && t.playCount ? { percent: Math.round((champ.championships / t.playCount) * 100), plays: t.playCount } : null;
+  return NextResponse.json({ ok: true, xp: user ? XP.playTournament : 0, taste });
 });

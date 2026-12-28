@@ -39,6 +39,7 @@ GitHub'da yeni bir boş depo aç (örn. "secmece", private olabilir). Sonra proj
 3. "Environment Variables" bölümüne ekle:
    - Name: `DATABASE_URL`
    - Value: Neon bağlantı metni (2. adımdakiyle aynı)
+   - İkinci değişken: Name `SITE_URL`, Value sitenin adresi (örn. `https://secmece.com`). Site haritası ve paylaşım önizlemesi bunu kullanır.
 4. "Deploy" de. Birkaç dakikada `https://secmece-xxx.vercel.app` gibi bir link çıkar.
 
 ## Sonrası

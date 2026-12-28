@@ -1,10 +1,13 @@
 // Turnuva kuralları: sunucu ve istemci aynı fonksiyonları kullanır.
 
 export const MIN_ITEMS = 4;
-export const MAX_ITEMS = 128;
-export const SIZES = [4, 8, 16, 32, 64, 128];
 
-export const sizesFor = (count: number) => SIZES.filter((s) => s <= count);
+/** Oynanabilecek tur büyüklükleri: 4, 8, 16... seçenek sayısına kadar (üst sınır yok). */
+export const sizesFor = (count: number) => {
+  const sizes: number[] = [];
+  for (let s = MIN_ITEMS; s <= count; s *= 2) sizes.push(s);
+  return sizes;
+};
 
 export const roundName = (n: number) =>
   n === 2 ? "Final" : n === 4 ? "Yarı final" : n === 8 ? "Çeyrek final" : `Son ${n}`;

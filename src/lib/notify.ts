@@ -1,7 +1,7 @@
 import { prisma } from "./db";
 import { levelInfo } from "./level";
 
-export type NotifyType = "comment" | "like" | "tierlist" | "milestone" | "level";
+export type NotifyType = "comment" | "like" | "tierlist" | "milestone" | "level" | "moderation";
 
 /**
  * Bildirim oluşturur. Alıcı yoksa ya da kişi kendi içeriğine bir şey yaptıysa bildirim gitmez.

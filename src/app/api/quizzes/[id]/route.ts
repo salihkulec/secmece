@@ -21,7 +21,7 @@ async function ownQuiz(id: string) {
   });
   if (!q) throw new ApiError(404, "Test bulunamadı");
   if (!canManage(user, q.authorId)) throw new ApiError(403, "Bu testi yalnızca oluşturan kişi değiştirebilir");
-  return q;
+  return { ...q, user };
 }
 
 type Img = ReturnType<typeof decodeImage> | null;
@@ -31,6 +31,7 @@ type Img = ReturnType<typeof decodeImage> | null;
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const { id } = await params;
   const cur = await ownQuiz(id);
+  const { user } = cur;
   const q = await body(req, quizSchema);
   if (q.type !== cur.type) throw new ApiError(400, "Test türü düzenlemede değiştirilemez");
 
@@ -44,9 +45,9 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
   }
 
   // Resimleri işlemden önce doğrula
-  const cover: Img = q.cover ? decodeImage(q.cover, "Kapak") : null;
-  const resultImgs: Img[] = q.results.map((r) => (r.image ? decodeImage(r.image, `"${r.title}" sonucu`) : null));
-  const questionImgs: Img[] = q.questions.map((qu, i) => (qu.image ? decodeImage(qu.image, `${i + 1}. soru`) : null));
+  const cover: Img = q.cover ? decodeImage(q.cover, "Kapak", user) : null;
+  const resultImgs: Img[] = q.results.map((r) => (r.image ? decodeImage(r.image, `"${r.title}" sonucu`, user) : null));
+  const questionImgs: Img[] = q.questions.map((qu, i) => (qu.image ? decodeImage(qu.image, `${i + 1}. soru`, user) : null));
 
   await prisma.$transaction(
     async (tx) => {

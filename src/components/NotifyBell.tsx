@@ -17,7 +17,7 @@ export type NotifyRow = {
   actor: { username: string; avatarId: string | null } | null;
 };
 
-const ICON: Record<string, string> = { comment: "💬", like: "❤️", tierlist: "📊", milestone: "🎉", level: "⭐" };
+const ICON: Record<string, string> = { comment: "💬", like: "❤️", tierlist: "📊", milestone: "🎉", level: "⭐", moderation: "🖼️" };
 
 export function NotifyIcon({ n }: { n: NotifyRow }) {
   return n.actor ? (

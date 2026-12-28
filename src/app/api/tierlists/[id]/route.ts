@@ -12,15 +12,16 @@ async function own(id: string) {
   const t = await prisma.tierTemplate.findUnique({ where: { id }, select: { authorId: true, coverId: true } });
   if (!t) throw new ApiError(404, "Tier list bulunamadı");
   if (!canManage(user, t.authorId)) throw new ApiError(403, "Bu tier list'i yalnızca oluşturan kişi değiştirebilir");
-  return t;
+  return { ...t, user };
 }
 
 // Düzenleme: bilgiler, varsayılan satırlar ve seçenekler. Silinen seçenekler kayıtlı listelerde artık gösterilmez.
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const { id } = await params;
   const cur = await own(id);
+  const { user } = cur;
   const data = await body(req, tierTemplateSchema);
-  const cover = data.cover ? decodeImage(data.cover, "Kapak") : null;
+  const cover = data.cover ? decodeImage(data.cover, "Kapak", user) : null;
   const replaceCover = cover !== null || data.cover === null;
 
   const current = await prisma.tierItem.findMany({ where: { templateId: id }, select: { id: true, imageId: true } });
@@ -29,7 +30,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
   const keep = new Set(data.items.map((it) => it.id).filter(Boolean));
   const removed = current.filter((c) => !keep.has(c.id));
   const decoded = data.items.map((it) =>
-    it.image ? { ...decodeImage(it.image, `"${it.name}"`), ...(it.credit ? { credit: it.credit } : {}) } : null,
+    it.image ? { ...decodeImage(it.image, `"${it.name}"`, user), ...(it.credit ? { credit: it.credit } : {}) } : null,
   );
 
   await prisma.$transaction(
@@ -61,7 +62,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
       }
       if (orphans.length) await tx.image.deleteMany({ where: { id: { in: orphans } } });
     },
-    { timeout: 60_000 },
+    { timeout: 120_000 },
   );
   return NextResponse.json({ id });
 });

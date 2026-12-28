@@ -6,7 +6,9 @@ import { ago } from "@/lib/time";
 import { DeleteButton } from "@/components/DeleteButton";
 import { ReportActions, UserActions } from "@/components/AdminActions";
 import { TARGET_NAME, type ReportTarget } from "@/lib/reports";
-import { levelInfo } from "@/lib/level";
+import { istanbulDay, levelInfo } from "@/lib/level";
+import { siteStats } from "@/lib/stats";
+import { ImageReview, type PendingImage } from "@/components/ImageReview";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Admin paneli" };
@@ -18,6 +20,8 @@ const SECTIONS = [
   ["yuksek-alcak", "Yüksek mi Alçak mı"],
   ["sikayetler", "Şikayetler"],
   ["kullanicilar", "Kullanıcılar"],
+  ["resimler", "Resim onayı"],
+  ["istatistik", "Ziyaretçiler"],
 ] as const;
 type Sec = (typeof SECTIONS)[number][0];
 
@@ -27,6 +31,7 @@ const TAKE = 50;
 const by = (a: { username: string } | null) => a?.username ?? "Seçmece seçkisi";
 
 async function rows(sec: Sec, q: string, meId: string): Promise<Row[]> {
+  if (sec === "resimler" || sec === "istatistik") return []; // kendi bölümleri var
   if (sec === "sikayetler") return reportRows();
   if (sec === "kullanicilar") return userRows(q, meId);
   const where = q ? { title: { contains: q, mode: "insensitive" as const } } : {};
@@ -165,6 +170,98 @@ async function userRows(q: string, meId: string): Promise<Row[]> {
   }));
 }
 
+/** Admin onayı bekleyen resimler, en eskiden yeniye */
+async function pendingImages(): Promise<PendingImage[]> {
+  const title = { select: { title: true } };
+  const list = await prisma.image.findMany({
+    where: { status: "pending" },
+    orderBy: { createdAt: "asc" },
+    take: 60,
+    select: {
+      id: true,
+      uploaderId: true,
+      createdAt: true,
+      user: { select: { username: true } },
+      item: { select: { name: true, tournament: title } },
+      tierItem: { select: { name: true, template: title } },
+      tournament: title,
+      tierCover: title,
+      quizCover: title,
+      question: { select: { text: true, quiz: title } },
+      quizResult: { select: { title: true, quiz: title } },
+    },
+  });
+  const ids = [...new Set(list.map((x) => x.uploaderId).filter((x): x is string => !!x))];
+  const users = new Map((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true } })).map((u) => [u.id, u.username]));
+  return list.map((x) => {
+    const [name, where] = x.item
+      ? [x.item.name, x.item.tournament.title]
+      : x.tierItem
+        ? [x.tierItem.name, x.tierItem.template.title]
+        : x.question
+          ? [x.question.text, x.question.quiz.title]
+          : x.quizResult
+            ? [x.quizResult.title, x.quizResult.quiz.title]
+            : x.user
+              ? ["Profil fotoğrafı", x.user.username]
+              : ["Kapak", (x.tournament ?? x.tierCover ?? x.quizCover)?.title ?? "Kullanılmıyor"];
+    return { id: x.id, name, where, by: `${users.get(x.uploaderId ?? "") ?? "silinmiş hesap"} · ${ago(x.createdAt)}` };
+  });
+}
+
+async function StatsPanel() {
+  const s = await siteStats();
+  const max = Math.max(1, ...s.days.map((d) => d.views));
+  const today = s.days[s.days.length - 1];
+  const n = (x: number) => x.toLocaleString("tr-TR");
+  const label = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("tr-TR", { day: "numeric", month: "short", timeZone: "UTC" });
+  return (
+    <div className="st">
+      <div className="adm-stats">
+        {[
+          [n(s.online), "Son 5 dakikada"],
+          [n(today.visitors), "Bugünkü ziyaretçi"],
+          [n(today.views), "Bugünkü görüntüleme"],
+          [n(s.days.reduce((a, d) => a + d.views, 0)), "14 günde görüntüleme"],
+        ].map(([v, t]) => (
+          <div key={t}>
+            <b>{v}</b>
+            <span>{t}</span>
+          </div>
+        ))}
+      </div>
+      <h3>Son 14 gün</h3>
+      <div className="st-chart">
+        {s.days.map((d) => (
+          <div key={d.day} title={`${label(d.day)}: ${n(d.views)} görüntüleme, ${n(d.visitors)} ziyaretçi`}>
+            <small>{d.views ? n(d.views) : ""}</small>
+            <i style={{ height: `${(d.views / max) * 100}%` }} />
+            <span>{label(d.day)}</span>
+          </div>
+        ))}
+      </div>
+      <h3>En çok açılan sayfalar</h3>
+      <div className="adm-table">
+        {s.top.length ? (
+          s.top.map((t) => (
+            <div className="adm-row" key={t.path}>
+              <div className="t">
+                <Link href={t.path}>{t.name}</Link>
+              </div>
+              <b>{n(t.views)}</b>
+            </div>
+          ))
+        ) : (
+          <div className="adm-empty">Henüz ziyaret kaydı yok. Senin (admin) gezintilerin sayılmaz.</div>
+        )}
+      </div>
+      <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+        Çerez kullanılmaz ve IP adresi kaydedilmez. Adminlerin gezintisi ve botlar sayılmaz.
+      </p>
+    </div>
+  );
+}
+
 type SP = Promise<{ bolum?: string; q?: string }>;
 
 export default async function AdminPage({ searchParams }: { searchParams: SP }) {
@@ -174,7 +271,7 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
   const sec: Sec = SECTIONS.some(([k]) => k === sp.bolum) ? (sp.bolum as Sec) : "turnuvalar";
   const q = (sp.q ?? "").trim().slice(0, 80);
 
-  const [counts, list] = await Promise.all([
+  const [counts, list, pending] = await Promise.all([
     Promise.all([
       prisma.tournament.count(),
       prisma.quiz.count(),
@@ -182,9 +279,14 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
       prisma.hLGame.count(),
       prisma.report.count({ where: { status: "open" } }),
       prisma.user.count(),
+      prisma.image.count({ where: { status: "pending" } }),
+      prisma.dailyVisitor.count({ where: { day: istanbulDay(new Date()) } }),
     ]),
     rows(sec, q, user.id),
+    sec === "resimler" ? pendingImages() : Promise.resolve([]),
   ]);
+  const alerts = (k: Sec) => k === "sikayetler" || k === "resimler";
+  const listed = sec !== "resimler" && sec !== "istatistik";
   const label = SECTIONS.find(([k]) => k === sec)![1];
 
   return (
@@ -198,9 +300,9 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
 
       <div className="adm-stats">
         {SECTIONS.map(([k, name], i) => (
-          <Link key={k} href={`/admin?bolum=${k}`} className={k === "sikayetler" && counts[i] > 0 ? "alert" : undefined}>
+          <Link key={k} href={`/admin?bolum=${k}`} className={alerts(k) && counts[i] > 0 ? "alert" : undefined}>
             <b>{counts[i].toLocaleString("tr-TR")}</b>
-            <span>{k === "sikayetler" ? "Açık şikayet" : name}</span>
+            <span>{k === "sikayetler" ? "Açık şikayet" : k === "resimler" ? "Onay bekleyen resim" : k === "istatistik" ? "Bugünkü ziyaretçi" : name}</span>
           </Link>
         ))}
       </div>
@@ -209,7 +311,7 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
         {SECTIONS.map(([k, name], i) => (
           <Link key={k} href={`/admin?bolum=${k}`} className={k === sec ? "on" : undefined} aria-current={k === sec ? "page" : undefined}>
             {name}
-            {k === "sikayetler" && counts[i] > 0 && <span className="adm-badge">{counts[i]}</span>}
+            {alerts(k) && counts[i] > 0 && <span className="adm-badge">{counts[i]}</span>}
           </Link>
         ))}
       </nav>
@@ -223,13 +325,22 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
             </Link>
           )}
         </h2>
-        {sec !== "sikayetler" && <form className="search" action="/admin" method="get" style={{ margin: "10px 0 14px" }}>
+        {listed && sec !== "sikayetler" && <form className="search" action="/admin" method="get" style={{ margin: "10px 0 14px" }}>
           <input type="hidden" name="bolum" value={sec} />
           <input name="q" type="search" defaultValue={q} placeholder={`${label} içinde ara`} aria-label="Ara" />
           <button type="submit">Ara</button>
         </form>}
         {sec === "sikayetler" && <p className="muted" style={{ margin: "6px 0 14px", fontSize: 14 }}>Aynı şeye gelen şikayetler tek satırda toplanır. &quot;Sil&quot; içeriği siler ve şikayeti kapatır.</p>}
-        <div className="adm-table">
+        {sec === "istatistik" && <StatsPanel />}
+        {sec === "resimler" && (
+          <>
+            <p className="muted" style={{ margin: "6px 0 14px", fontSize: 14 }}>
+              Üyelerin yüklediği resimler burada onaylanana kadar yalnızca yükleyene ve adminlere görünür. Uygun olmayanlara tıklayıp seçimden çıkar, kalanları onayla. En fazla 60 resim gösterilir.
+            </p>
+            {pending.length ? <ImageReview images={pending} /> : <div className="adm-table"><div className="adm-empty">Onay bekleyen resim yok.</div></div>}
+          </>
+        )}
+        {listed && <div className="adm-table">
           {list.length ? (
             list.map((r) => (
               <div className="adm-row" key={r.id}>
@@ -255,7 +366,7 @@ export default async function AdminPage({ searchParams }: { searchParams: SP }) 
           ) : (
             <div className="adm-empty">{q ? "Aramana uyan bir şey yok." : "Burada henüz bir şey yok."}</div>
           )}
-        </div>
+        </div>}
         {list.length === TAKE && sec !== "yuksek-alcak" && sec !== "sikayetler" && (
           <p className="muted" style={{ fontSize: 13 }}>
             En yeni {TAKE} kayıt gösteriliyor; daha eskileri için ara.
