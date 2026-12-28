@@ -44,5 +44,5 @@ GitHub'da yeni bir boş depo aç (örn. "secmece", private olabilir). Sonra proj
 
 ## Sonrası
 - Kodda değişiklik yapınca `git push` yeterli; Vercel otomatik yeniden yayınlar.
-- Veritabanı şeması değişirse (yeni özellik) 2. adımdaki `npx prisma db push`'u Neon bağlantısıyla tekrar çalıştır.
+- Veritabanı şeması değişirse (yeni özellik) kodu göndermeden önce `npm run canli` yaz ve Neon bağlantısını yapıştır.
 - Resimler veritabanında tutuluyor; Neon ücretsiz katmanı demo için yeterli.

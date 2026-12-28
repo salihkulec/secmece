@@ -15,6 +15,7 @@
     "temizle": "tsx prisma/temizle.ts",
     "admin": "tsx prisma/admin.ts",
     "testler": "tsx prisma/testler.ts",
+    "canli": "node prisma/canli.mjs",
     "buyuk-oyun": "tsx prisma/buyukOyun.ts"
   },
   "prisma": {

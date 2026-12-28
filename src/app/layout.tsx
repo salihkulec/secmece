@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { Manrope, Unbounded } from "next/font/google";
 import { getUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ensureHandle } from "@/lib/profile";
@@ -10,10 +9,8 @@ import { Header } from "@/components/Header";
 import { SiteFooter } from "@/components/SiteFooter";
 import { HitBeacon } from "@/components/HitBeacon";
 import { Toast } from "@/components/Toast";
+import "./fonts.css";
 import "./globals.css";
-
-const display = Unbounded({ subsets: ["latin", "latin-ext"], weight: ["600", "800"], variable: "--font-display" });
-const bodyFont = Manrope({ subsets: ["latin", "latin-ext"], weight: ["400", "600", "800"], variable: "--font-body" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -41,7 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       }
     : null;
   return (
-    <html lang="tr" className={`${display.variable} ${bodyFont.variable}`} data-theme={theme ?? undefined}>
+    <html lang="tr" data-theme={theme ?? undefined}>
       <body>
         <Header user={menuUser} theme={theme} />
         <main>{children}</main>
